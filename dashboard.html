@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Prediction History Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: Arial;
+            background: #f3f3ff;
+            padding: 40px;
+        }
+        #main {
+            background: white;
+            border-radius: 10px;
+            padding: 40px;
+            max-width: 700px;
+            margin: auto;
+        }
+        table {
+            border-collapse: collapse;
+        }
+        th, td {
+            padding: 6px;
+            text-align: center;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="main">
+        <h2>Digit Recognition - History Dashboard</h2>
+
+        <form id="uploadForm" enctype="multipart/form-data">
+            <input type="file" name="file" accept="image/*" required>
+            <button type="submit">Predict</button>
+        </form>
+
+        <div id="result" style="margin:15px 0;"></div>
+
+        <h3>Recent Predictions</h3>
+        <table id="historyTable" border="1" style="width:100%; margin-bottom:20px;">
+            <thead>
+                <tr>
+                    <th>Img</th>
+                    <th>Prediction</th>
+                    <th>Time</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+
+        <h3>Digit Distribution</h3>
+        <canvas id="digitChart" width="400" height="120"></canvas>
+    </div>
+
+    <script>
+        async function getHistory() {
+            const resp = await fetch('/api/history');
+            const data = await resp.json();
+
+            let tbl = '';
+            let counts = {};
+
+            data.forEach(r => {
+                tbl += `
+                    <tr>
+                        <td><img src='/static/uploads/${r.filename}' width="28"></td>
+                        <td>${r.prediction}</td>
+                        <td>${r.timestamp}</td>
+                    </tr>
+                `;
+                counts[r.prediction] = (counts[r.prediction] || 0) + 1;
+            });
+
+            document.querySelector('#historyTable tbody').innerHTML = tbl;
+
+            // Ensure digits 0-9 always show
+            for (let i = 0; i < 10; i++) {
+                if (!counts[i]) counts[i] = 0;
+            }
+
+            let ctx = document.getElementById('digitChart').getContext('2d');
+
+            if (window.dChart) {
+                window.dChart.destroy();
+            }
+
+            window.dChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: Object.keys(counts),
+                    datasets: [{
+                        label: 'Digit Count',
+                        data: Object.values(counts)
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    scales: {
+                        y: {
+                            beginAtZero: true
+                        }
+                    }
+                }
+            });
+        }
+
+        document.getElementById('uploadForm').onsubmit = async function(e) {
+            e.preventDefault();
+
+            const formData = new FormData(e.target);
+            const res = await fetch('/predict', {
+                method: 'POST',
+                body: formData
+            });
+
+            const out = await res.json();
+
+            document.getElementById('result').innerHTML =
+                out.prediction !== undefined
+                ? `<b>Predicted: ${out.prediction}</b><br>
+                   <img src='/static/uploads/${out.filename}' width="80">`
+                : `<span style="color:red">${out.error}</span>`;
+
+            getHistory();
+        };
+
+        getHistory();
+    </script>
+</body>
+</html>
